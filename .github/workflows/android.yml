@@ -26,8 +26,10 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set Up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Check Android SDK
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          ls "$ANDROID_HOME/platforms" || true
 
       - name: Set Up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -45,6 +47,7 @@ jobs:
           dir=$(dirname "$settings")
           echo "Project folder: $dir"
           echo "dir=$dir" >> "$GITHUB_OUTPUT"
+          echo "sdk.dir=$ANDROID_HOME" > "$dir/local.properties"
           if [ -f "$dir/gradlew" ] && [ -f "$dir/gradle/wrapper/gradle-wrapper.jar" ]; then
             chmod +x "$dir/gradlew"
             echo "cmd=./gradlew" >> "$GITHUB_OUTPUT"
