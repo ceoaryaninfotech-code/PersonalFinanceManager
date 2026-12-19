@@ -14,6 +14,7 @@ jobs:
   build:
     name: Build and Test Android App
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
       - name: Checkout Repository
@@ -25,23 +26,47 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Set Up Android SDK
+        uses: android-actions/setup-android@v3
+
       - name: Set Up Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
 
-      - name: Grant Gradle Permission
-        run: chmod +x gradlew
+      - name: Locate Project
+        id: proj
+        run: |
+          settings=$(find . -name 'settings.gradle*' -not -path './.git/*' | head -n 1)
+          if [ -z "$settings" ]; then
+            echo "::error::settings.gradle not found. Upload the full project to the repository."
+            exit 1
+          fi
+          dir=$(dirname "$settings")
+          echo "Project folder: $dir"
+          echo "dir=$dir" >> "$GITHUB_OUTPUT"
+          if [ -f "$dir/gradlew" ] && [ -f "$dir/gradle/wrapper/gradle-wrapper.jar" ]; then
+            chmod +x "$dir/gradlew"
+            echo "cmd=./gradlew" >> "$GITHUB_OUTPUT"
+            echo "Using Gradle wrapper"
+          else
+            echo "cmd=gradle" >> "$GITHUB_OUTPUT"
+            echo "::warning::gradlew not found, using Gradle 8.9 installed by the workflow"
+          fi
 
       - name: Run Unit Tests
-        run: ./gradlew test
+        working-directory: ${{ steps.proj.outputs.dir }}
+        run: ${{ steps.proj.outputs.cmd }} testDebugUnitTest --stacktrace
 
       - name: Build Debug APK
-        run: ./gradlew assembleDebug
+        working-directory: ${{ steps.proj.outputs.dir }}
+        run: ${{ steps.proj.outputs.cmd }} assembleDebug --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: PersonalFinanceManager-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ steps.proj.outputs.dir }}/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
 
@@ -50,5 +75,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Android-Test-Reports
-          path: app/build/reports/tests/
+          path: ${{ steps.proj.outputs.dir }}/app/build/reports/tests/
           if-no-files-found: ignore
